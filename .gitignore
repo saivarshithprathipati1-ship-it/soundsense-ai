@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+backend/.venv/
+.venv/
+venv/
+
+# Local Runtime Storage (SQLite, audio recordings, trained models, plots)
+backend/storage/
+*.db
+*.db-shm
+*.db-wal
+*.keras
+*.h5
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env*.local
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
