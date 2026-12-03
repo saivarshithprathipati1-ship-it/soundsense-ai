@@ -1,7 +1,9 @@
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-STORAGE_DIR = BASE_DIR / "storage"
+_env_storage = os.environ.get("SOUNDSENSE_STORAGE_DIR")
+STORAGE_DIR = Path(_env_storage) if _env_storage else BASE_DIR / "storage"
 AUDIO_DIR = STORAGE_DIR / "audio"
 PREDICTION_AUDIO_DIR = STORAGE_DIR / "prediction_audio"
 MODELS_DIR = STORAGE_DIR / "models"
