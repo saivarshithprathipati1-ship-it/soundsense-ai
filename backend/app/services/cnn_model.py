@@ -6,7 +6,11 @@ import tensorflow as tf
 from sklearn.model_selection import train_test_split
 
 from app.config import CATEGORIES
-from app.services.audio_processor import decode_audio_file, extract_log_mel_spectrogram
+from app.services.audio_processor import (
+    decode_audio_file,
+    extract_log_mel_spectrogram,
+    extract_windowed_spectrograms,
+)
 
 
 def build_sound_cnn(
@@ -17,23 +21,23 @@ def build_sound_cnn(
     """Build a compact, well-regularized 2D CNN for log-mel spectrogram classification."""
     inputs = tf.keras.Input(shape=input_shape, name="mel_spectrogram")
 
-    x = tf.keras.layers.Conv2D(24, (3, 3), padding="same", use_bias=False)(inputs)
-    x = tf.keras.layers.BatchNormalization()(x)
+    x = tf.keras.layers.Conv2D(24, (3, 3), padding="same")(inputs)
+    x = tf.keras.layers.LayerNormalization()(x)
     x = tf.keras.layers.Activation("relu")(x)
     x = tf.keras.layers.MaxPooling2D((2, 2))(x)
     x = tf.keras.layers.Dropout(0.15)(x)
 
-    x = tf.keras.layers.Conv2D(48, (3, 3), padding="same", use_bias=False)(x)
-    x = tf.keras.layers.BatchNormalization()(x)
+    x = tf.keras.layers.Conv2D(48, (3, 3), padding="same")(x)
+    x = tf.keras.layers.LayerNormalization()(x)
     x = tf.keras.layers.Activation("relu")(x)
     x = tf.keras.layers.MaxPooling2D((2, 2))(x)
     x = tf.keras.layers.Dropout(0.2)(x)
 
-    x = tf.keras.layers.Conv2D(96, (3, 3), padding="same", use_bias=False)(x)
-    x = tf.keras.layers.BatchNormalization()(x)
+    x = tf.keras.layers.Conv2D(96, (3, 3), padding="same")(x)
+    x = tf.keras.layers.LayerNormalization()(x)
     x = tf.keras.layers.Activation("relu")(x)
     x = tf.keras.layers.GlobalAveragePooling2D()(x)
-    x = tf.keras.layers.Dropout(0.3)(x)
+    x = tf.keras.layers.Dropout(0.25)(x)
 
     x = tf.keras.layers.Dense(64, activation="relu")(x)
     x = tf.keras.layers.Dropout(0.2)(x)
@@ -148,10 +152,15 @@ def prepare_dataset_tensors(
             rec = items[int(idx)]
             fpath = Path(rec["file_path"])
             waveform, sr, _, _ = decode_audio_file(fpath, target_sr=target_sr)
-            spec = extract_log_mel_spectrogram(waveform=waveform, sr=sr, settings=settings)
             lbl = int(labels[int(idx)])
-            X_list.append(spec)
-            y_list.append(lbl)
+            specs = (
+                extract_windowed_spectrograms(waveform, sr, settings=settings, max_windows=3)
+                if augment
+                else [extract_log_mel_spectrogram(waveform=waveform, sr=sr, settings=settings)]
+            )
+            for sp in specs:
+                X_list.append(sp)
+                y_list.append(lbl)
             meta_list.append(rec)
 
             if augment:

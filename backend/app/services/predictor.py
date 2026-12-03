@@ -12,8 +12,8 @@ from app.config import CATEGORIES, PREDICTION_AUDIO_DIR
 from app.database import get_all_settings, log_activity, utc_now
 from app.services.audio_processor import (
     decode_audio_file,
-    extract_log_mel_spectrogram,
     extract_waveform_preview,
+    extract_windowed_spectrograms,
 )
 
 _model_lock = threading.Lock()
@@ -91,13 +91,14 @@ def predict_audio_bytes(
             raise ValueError("Decoded audio contains 0 samples.")
 
         duration = round(float(len(waveform) / sr), 3)
-        spec = extract_log_mel_spectrogram(
-            waveform=waveform, sr=sr, settings=pred_settings
+        specs = extract_windowed_spectrograms(
+            waveform=waveform, sr=sr, settings=pred_settings, max_windows=3
         )
-        batch = np.expand_dims(spec, axis=0)
+        batch = np.array(specs, dtype=np.float32)
 
         model = get_loaded_model(model_row)
-        probs_arr = model.predict(batch, verbose=0)[0]
+        probs_batch = model.predict(batch, verbose=0)
+        probs_arr = np.mean(probs_batch, axis=0)
         inference_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
         probabilities = {

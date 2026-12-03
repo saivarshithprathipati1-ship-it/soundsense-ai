@@ -345,6 +345,43 @@ def extract_log_mel_spectrogram(
     return np.expand_dims(mel_norm, axis=-1)
 
 
+def extract_windowed_spectrograms(
+    waveform: np.ndarray,
+    sr: int,
+    settings: dict[str, Any] | None = None,
+    max_windows: int = 3,
+) -> list[np.ndarray]:
+    """
+    Extract up to `max_windows` non-silent log-mel spectrogram windows across longer clips
+    so both training and inference leverage the full recording rather than a single crop.
+    """
+    cfg = {**DEFAULT_SETTINGS, **(settings or {})}
+    target_sr = int(cfg["sample_rate"])
+    clip_dur = float(cfg["clip_duration_sec"])
+    if sr != target_sr and waveform.size > 0:
+        waveform = librosa.resample(
+            waveform.astype(np.float32), orig_sr=sr, target_sr=target_sr
+        )
+        sr = target_sr
+
+    target_samples = int(round(target_sr * clip_dur))
+    if len(waveform) <= int(target_samples * 1.25) or max_windows <= 1:
+        return [extract_log_mel_spectrogram(waveform=waveform, sr=sr, settings=cfg)]
+
+    max_start = len(waveform) - target_samples
+    starts = np.linspace(0, max_start, num=max_windows, dtype=int)
+    specs: list[np.ndarray] = []
+    for s in starts:
+        seg = waveform[int(s) : int(s) + target_samples]
+        if float(np.sqrt(np.mean(seg * seg))) < 1e-5:
+            continue
+        specs.append(extract_log_mel_spectrogram(waveform=seg, sr=sr, settings=cfg))
+
+    if not specs:
+        return [extract_log_mel_spectrogram(waveform=waveform, sr=sr, settings=cfg)]
+    return specs
+
+
 def extract_waveform_preview(file_path: Path, num_points: int = 120) -> list[float]:
     """Return compact normalized amplitude envelope points for UI waveform preview."""
     try:

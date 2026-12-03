@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import tensorflow as tf
+from sklearn.utils.class_weight import compute_class_weight
 
 from app.config import CATEGORIES, MODELS_DIR
 from app.database import db_session, get_all_settings, log_activity, utc_now
@@ -246,6 +247,9 @@ def _run_training_worker(
 
         callbacks = [
             _LiveProgressCallback(run_id, int(params["epochs"])),
+            tf.keras.callbacks.ReduceLROnPlateau(
+                monitor="val_loss", factor=0.5, patience=3, min_lr=1e-5, verbose=0
+            ),
             tf.keras.callbacks.ModelCheckpoint(
                 filepath=str(model_path),
                 monitor="val_accuracy",
@@ -255,6 +259,14 @@ def _run_training_worker(
             ),
         ]
 
+        unique_classes = np.unique(y_train)
+        weights_arr = compute_class_weight(
+            class_weight="balanced", classes=unique_classes, y=y_train
+        )
+        class_weight_dict = {
+            int(cls): float(w) for cls, w in zip(unique_classes, weights_arr)
+        }
+
         batch_size = min(int(params["batch_size"]), max(1, len(X_train)))
         model.fit(
             X_train,
@@ -262,6 +274,7 @@ def _run_training_worker(
             validation_data=(X_val, y_val),
             epochs=int(params["epochs"]),
             batch_size=batch_size,
+            class_weight=class_weight_dict,
             shuffle=True,
             callbacks=callbacks,
             verbose=0,
